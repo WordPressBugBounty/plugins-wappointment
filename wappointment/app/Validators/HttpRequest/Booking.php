@@ -39,7 +39,7 @@ class Booking extends \Wappointment\Validators\HttpRequest\LegacyBooking
     }
     public function generateValidation($inputs)
     {
-        $this->validationRulesArray = [static::$startKey => 'required|min:' . $this->getTimeMin(), 'ctz' => '', 'location' => 'required|min:1', 'service' => 'required|min:1', 'duration' => 'required|min:5', 'staff_id' => '', 'package_id' => '', 'package_price_id' => '', 'slots' => '', 'appointment_key' => ''];
+        $this->validationRulesArray = [static::$startKey => 'required|min:' . $this->getTimeMin(), 'ctz' => '', 'location' => 'required|min:1', 'service' => 'required|min:1', 'duration' => 'required|min:5', 'staff_id' => '', 'package_id' => '', 'package_price_id' => '', 'slots' => 'integer|min:1', 'appointment_key' => ''];
         if (!$this->forceEmail() || !$this->isLogged()) {
             $this->validationRulesArray['email'] = 'required|email';
         }
@@ -61,9 +61,22 @@ class Booking extends \Wappointment\Validators\HttpRequest\LegacyBooking
                     if ($this->validationRulesArray[$field] == '') {
                         $this->validationRulesArray[$field] = !empty($cfield['required']) ? 'required' : '';
                     }
+                    $this->validationRulesArray[$field] = $this->addMaxLength($this->validationRulesArray[$field], $cfield);
                 }
             }
         }
+    }
+    /**
+     * Text-like custom fields get a length cap unless one is already defined.
+     */
+    protected function addMaxLength($rules, $cfield)
+    {
+        $type = isset($cfield['type']) ? $cfield['type'] : 'input';
+        if (!in_array($type, ['input', 'textarea', 'email'], \true) || strpos($rules, 'max:') !== \false) {
+            return $rules;
+        }
+        $max = $type === 'textarea' ? 2000 : 255;
+        return trim($rules . '|max:' . $max, '|');
     }
     public function getFields()
     {
@@ -135,6 +148,8 @@ class Booking extends \Wappointment\Validators\HttpRequest\LegacyBooking
         }
         $this->validateService($inputs);
         $this->validateLocation($inputs);
+        $inputs = $this->validateSlots($inputs);
+        $this->validateTimezone($inputs);
         if (!isset($this->service->options['slots'])) {
             $result = apply_filters('wappointment_validate_booking', \true, $inputs, $this->service, $this->location, static::$startKey, $this->staff);
             if ($result !== \true) {
@@ -148,6 +163,37 @@ class Booking extends \Wappointment\Validators\HttpRequest\LegacyBooking
     public function getService()
     {
         return $this->service;
+    }
+    protected function validateTimezone($inputs)
+    {
+        if (!isset($inputs['ctz']) || $inputs['ctz'] === '') {
+            return;
+        }
+        if (!is_string($inputs['ctz']) || strlen($inputs['ctz']) > 64 || !in_array($inputs['ctz'], \DateTimeZone::listIdentifiers(\DateTimeZone::ALL_WITH_BC), \true)) {
+            throw new \WappointmentException(__('Timezone is not valid', 'wappointment'), 1);
+        }
+    }
+    /**
+     * "slots" (quantity) only makes sense for group services. It must be a positive integer
+     * not exceeding the service capacity; it is dropped for any other service so it can never
+     * reach the order quantity.
+     */
+    protected function validateSlots($inputs)
+    {
+        if (!array_key_exists('slots', $inputs)) {
+            return $inputs;
+        }
+        if (!$this->service->isGroup()) {
+            unset($inputs['slots']);
+            return $inputs;
+        }
+        $slots = is_array($inputs['slots']) ? \false : filter_var($inputs['slots'], \FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $max = !empty($this->service->options['slots_bookable']) ? (int) $this->service->options['slots_bookable'] : 0;
+        if ($slots === \false || $max > 0 && $slots > $max) {
+            throw new \WappointmentException(__('The number of slots is not valid', 'wappointment'), 1);
+        }
+        $inputs['slots'] = $slots;
+        return $inputs;
     }
     public function preparedData()
     {

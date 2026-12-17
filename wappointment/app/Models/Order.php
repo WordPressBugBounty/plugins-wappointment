@@ -197,6 +197,8 @@ class Order extends Model
     }
     public function add(\Wappointment\Models\TicketAbstract $ticket, $quantity = \false)
     {
+        // validate before any write: a non-positive quantity must never reach the order
+        $quantity = static::sanitizeQuantity($quantity);
         //clear all prices by cancelling previously placed appointment silently
         $this->clearLastAdded($ticket->getAppointment());
         $this->setReservation($ticket->getAppointment()->id, $quantity);
@@ -210,6 +212,17 @@ class Order extends Model
         foreach ($prices as $price) {
             $this->recordItem($price->id, $price->price, $ticket->getAppointment()->id, $price->generateItemName($ticket), $quantity);
         }
+    }
+    public static function sanitizeQuantity($quantity)
+    {
+        if ($quantity === \false || $quantity === null || $quantity === '') {
+            return \false;
+        }
+        $int = is_array($quantity) ? \false : filter_var($quantity, \FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($int === \false) {
+            throw new \WappointmentException(__('The number of slots is not valid', 'wappointment'), 1);
+        }
+        return $int;
     }
     public function getReservation()
     {
@@ -250,7 +263,7 @@ class Order extends Model
     }
     public function recordItem($price_id, $price_value, $appointment_id, $item_name, $quantity = \false)
     {
-        \Wappointment\Models\OrderPrice::create(['order_id' => $this->id, 'price_id' => $price_id, 'item_name' => $item_name, 'price_value' => $price_value, 'appointment_id' => $appointment_id, 'quantity' => $quantity === \false ? 1 : $quantity]);
+        \Wappointment\Models\OrderPrice::create(['order_id' => $this->id, 'price_id' => $price_id, 'item_name' => $item_name, 'price_value' => $price_value, 'appointment_id' => $appointment_id, 'quantity' => $quantity === \false ? 1 : static::sanitizeQuantity($quantity)]);
     }
     public function refreshTotal()
     {
@@ -260,6 +273,25 @@ class Order extends Model
             $total += $price->price_value * $this->getOrderPriceQuantity($price);
         }
         $this->update(['total' => $total, 'tax_amount' => $this->calculateTax($total)]);
+    }
+    /**
+     * Recomputes the total and checks every item before the order can change state.
+     */
+    public function assertIntegrity()
+    {
+        $prices = \Wappointment\Models\OrderPrice::where('order_id', $this->id)->get();
+        if ($prices->isEmpty()) {
+            throw new \WappointmentException(__('Order is not valid', 'wappointment'), 1);
+        }
+        foreach ($prices as $price) {
+            if (!is_null($price->quantity) && (int) $price->quantity < 1) {
+                throw new \WappointmentException(__('Order is not valid', 'wappointment'), 1);
+            }
+            if ((int) $price->price_value < 0) {
+                throw new \WappointmentException(__('Order is not valid', 'wappointment'), 1);
+            }
+        }
+        $this->refreshTotal();
     }
     public function getOrderPriceQuantity($orderPrice)
     {
