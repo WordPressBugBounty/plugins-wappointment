@@ -1,10 +1,10 @@
 === Appointment Bookings for Zoom GoogleMeet and more - Wappointment  ===
 Contributors: wappointment, benheu
 Tags: appointment scheduling, appointment booking, booking calendar, booking form, zoom
-Requires at least: 4.7
+Requires at least: 5.5
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 2.7.8
+Stable tag: 2.7.9
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -130,7 +130,7 @@ You can set buffer time for that particular case, you can define it in the *Wapp
 
 = Minimum Requirements =
 
-* WordPress 4.7(or greater)
+* WordPress 5.5(or greater)
 * PHP version 7.0(or greater)
 * MySQL version 5.6(or greater) or MariaDB 10.0(or greater)
 
@@ -147,6 +147,10 @@ It requires work on your end but keeps your site safe and optimized.
 6. Service Setup. Describe the appointment and how you provide it: By Phone, By Skype or At a location.
 
 == Changelog ==
+
+= 2.7.9 - 2026-12-20 =
+* fixed critical error when submitting a booking
+* fixed bookings rejected for some visitor timezones
 
 = 2.7.8 - 2026-12-17 =
 * fixed security issue CVE-2026-39756 (Insecure Direct Object References)
