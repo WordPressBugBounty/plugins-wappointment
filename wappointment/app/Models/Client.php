@@ -94,11 +94,7 @@ class Client extends Model
     }
     public function getOrder()
     {
-        $pendingOrder = \Wappointment\Models\Order::where('client_id', $this->id)->pending()->first();
-        if (empty($pendingOrder)) {
-            $pendingOrder = \Wappointment\Models\Order::create(['client_id' => $this->id, 'transaction_id' => uniqid('onsite_' . $this->id), 'tax_percent' => $this->getTaxPercentage()]);
-        }
-        return $pendingOrder;
+        return \Wappointment\Models\Order::create(['client_id' => $this->id, 'transaction_id' => 'onsite_' . bin2hex(random_bytes(16)), 'tax_percent' => $this->getTaxPercentage()]);
     }
     public function getTaxPercentage()
     {
